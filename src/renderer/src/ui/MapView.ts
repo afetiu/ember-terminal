@@ -221,7 +221,7 @@ export class MapView {
     if (!this.summaries.length) {
       const empty = el('div', 'ember-map-empty')
       empty.innerHTML =
-        '<p><strong>No projects yet.</strong></p><p>Name a project and say what belongs to it — a few repos, where it runs, a domain, or just “everything about acme-web-store”. Your agent surveys it once and draws the map; after that it only patches the map when something actually changes, and the map shows where your sessions are working as they work.</p>'
+        '<p><strong>No projects yet.</strong></p><p>Name a project and say what belongs to it — a few repos, where it runs, a domain, or just “everything about acme-shop”. Your agent surveys it once and draws the map; after that it only patches the map when something actually changes, and the map shows where your sessions are working as they work.</p>'
       const go = el('button', 'ember-map-btn is-primary', 'Set up the first project')
       go.addEventListener('click', () => this.showForm(null))
       empty.append(go)
@@ -267,7 +267,7 @@ export class MapView {
     this.fTitle = el('h2', undefined, 'New project')
     const l1 = el('label', undefined, 'Name')
     this.fName = el('input')
-    this.fName.placeholder = 'acme-web-store'
+    this.fName.placeholder = 'acme-shop'
     this.fName.spellcheck = false
     const l2 = el('label', undefined, 'What is it, and what belongs to it?')
     this.fBrief = el('textarea')

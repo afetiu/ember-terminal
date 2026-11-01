@@ -94,7 +94,7 @@ Outlook), the Slack permalink. For example:
 
 ```
 todo add "Reply to Blerim about the invoice, 2 Sep [Mail](https://mail.google.com/mail/#all/18f2c3a9b1)"
-todo add "Review Lena's PR acme-web-store#521 [GitHub](https://github.com/org/acme-web-store/pull/521)"
+todo add "Review Sam's PR acme-shop#521 [GitHub](https://github.com/org/acme-shop/pull/521)"
 todo add "Answer Priya on WEB-131, which cache to use [Jira](https://org.atlassian.net/browse/WEB-131)"
 ```
 
