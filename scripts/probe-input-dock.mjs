@@ -93,7 +93,7 @@ try {
   // A custom status line of several lines between the box and the mode line.
   await draw('❯ git status', [
     'Opus 5.5 | platform | $0.18 | ▉ 6% 55k/1000k',
-    'acme-web-store        ⎇ WEB-128-empty-cart-guard ~6 ?3',
+    'acme-web              ⎇ WEB-128-empty-cart-guard ~6 ?3',
     'customerSite          ⎇ main ↓73 ~1',
     'storefront-web-api    ⎇ main ~1',
     'ui                    ⎇ main ~1',
