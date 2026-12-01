@@ -1,0 +1,154 @@
+/* ---------------------------------------------------------------- Assistant mode */
+
+/* The title-bar mic. Lit while a call is on. */
+.ember-assistant-btn {
+  margin-right: 6px;
+}
+.ember-assistant-btn.is-on {
+  color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 16%, transparent);
+}
+
+/* The call: a floating card, not a modal, so the sessions it talks about stay in view. */
+.ember-assistant {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 125;
+  transform: translateX(-50%);
+  width: min(380px, calc(100vw - 32px));
+  animation: ember-assistant-in 260ms var(--ease-snap);
+}
+.ember-assistant[hidden] {
+  display: none;
+}
+@keyframes ember-assistant-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(14px) scale(0.98);
+  }
+}
+.ember-assistant-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--c-bg) 94%, transparent);
+  box-shadow: 0 30px 80px color-mix(in srgb, var(--c-shadow) 60%, transparent);
+  backdrop-filter: blur(14px);
+  color: var(--c-fg);
+}
+.ember-assistant-orb {
+  width: 120px;
+  height: 120px;
+}
+.ember-assistant-state {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--c-fg) calc(100% - 40% * var(--fade)), transparent);
+}
+.ember-assistant[data-state='error'] .ember-assistant-state {
+  color: var(--c-danger);
+}
+.ember-assistant.is-muted .ember-assistant-state::after {
+  content: ' · muted';
+}
+.ember-assistant-note {
+  font-size: 12px;
+  color: var(--c-accent-ink);
+  text-align: center;
+}
+.ember-assistant-note:empty,
+.ember-assistant-log:empty {
+  display: none;
+}
+.ember-assistant-log {
+  width: 100%;
+  max-height: 180px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ember-assistant-line {
+  max-width: 88%;
+  padding: 6px 10px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ember-assistant-line.is-you {
+  justify-self: end;
+  background: color-mix(in srgb, var(--c-accent) 18%, transparent);
+}
+.ember-assistant-line.is-ai {
+  justify-self: start;
+  background: color-mix(in srgb, var(--c-fg) 7%, transparent);
+}
+.ember-assistant-type {
+  width: 100%;
+}
+.ember-assistant-type input,
+.ember-assistant-key input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--c-fg) 5%, transparent);
+  color: var(--c-fg);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.ember-assistant-type input:focus,
+.ember-assistant-key input:focus {
+  border-color: color-mix(in srgb, var(--c-accent) 60%, transparent);
+}
+.ember-assistant-controls {
+  display: flex;
+  gap: 8px;
+}
+.ember-assistant-controls button {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--c-fg) 6%, transparent);
+  color: var(--c-fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ember-assistant-controls button:hover {
+  background: color-mix(in srgb, var(--c-fg) 12%, transparent);
+}
+.ember-assistant-controls .ember-assistant-mute.is-on {
+  color: var(--c-attention);
+  border-color: color-mix(in srgb, var(--c-attention) 50%, transparent);
+}
+.ember-assistant-controls .ember-assistant-end {
+  color: var(--c-danger);
+}
+
+/* Settings › Agent › Assistant. */
+.ember-assistant-key {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.ember-assistant-key input {
+  flex: 1;
+}
+.ember-assistant-keystatus.is-error {
+  color: var(--c-danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ember-assistant {
+    animation: none;
+  }
+}

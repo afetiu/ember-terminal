@@ -697,6 +697,13 @@ export interface EmberBridge {
     onRun(cb: (e: { reqId: string; words: string[]; tabId: string }) => void): () => void
     reply(reqId: string, r: { result: string; error?: string }): void
   }
+  /** Assistant mode (main/assistant.ts): the OpenAI key stays in main; the page gets a short-lived secret. */
+  assistant: {
+    keyStatus(): Promise<import('./assistant').AssistantKeyStatus>
+    setKey(key: string): Promise<import('./assistant').AssistantKeyStatus & { error?: string }>
+    clearKey(): Promise<import('./assistant').AssistantKeyStatus>
+    token(): Promise<import('./assistant').AssistantToken>
+  }
   /** Slack, live (main/slack.ts): your DMs and mentions, to hand to sessions. */
   slack: {
     status(): Promise<SlackStatus>

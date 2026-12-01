@@ -13,6 +13,7 @@ import { Cheatsheet } from './Cheatsheet'
 import { Sidebar, type CardModel, type Place } from './Sidebar'
 import { Remote } from './Remote'
 import { PhoneHost } from '../phone/PhoneHost'
+import { Assistant } from '../assistant/Assistant'
 import { PHONE_LINK } from '../phone/flag'
 import { FirstRun } from './FirstRun'
 import { PairSheet } from './PairSheet'
@@ -55,6 +56,8 @@ export class App {
   private readonly titleBar: TitleBar
   private readonly remote: Remote
   private phone: PhoneHost | null = null
+  /** Assistant mode: a voice call about the sessions on this desk (assistant/Assistant.ts). */
+  private readonly assistant: Assistant
   /** The first run, in the empty desk, until setup is done. */
   private firstRun: FirstRun | null = null
   private readonly pairSheet: PairSheet
@@ -142,7 +145,10 @@ export class App {
 
     this.columnW = config.window.sidebarWidth
 
-    this.titleBar = new TitleBar(() => this.toggleSidebar())
+    this.titleBar = new TitleBar(
+      () => this.toggleSidebar(),
+      () => this.assistant.toggle(),
+    )
     this.sidebar = new Sidebar({
       onSelect: (id) => void this.activate(id),
       onClose: (id) => this.closeGroup(id),
@@ -274,6 +280,66 @@ export class App {
       }),
     })
     this.root.appendChild(this.pairSheet.el)
+    this.assistant = new Assistant({
+      sessions: () =>
+        this.groups
+          .map((g) => {
+            const evs = this.phone?.recent(g.id, 12) ?? []
+            const said = [...evs].reverse().find((e) => e.k === 'say' && e.text)
+            return {
+              id: g.id,
+              title: g.customTitle || g.loom?.claudeCard?.title || g.displayTitle,
+              folder: g.focused?.cwd || g.focused?.initialCwd || '',
+              // Claude Code specifically: another agent's prompt is not the worker this mode drives.
+              claude: g.loom?.host.onAgent === 'claude' || g.focused?.activity.current.agent === 'claude',
+              working: g.loom?.busy ?? false,
+              active: g.id === this.activeId,
+              last: said && 'text' in said ? said.text : '',
+            }
+          }),
+      read: (id, limit) => {
+        const g = this.groups.find((x) => x.id === id)
+        if (!g) return []
+        const lines = (this.phone?.recent(id, limit) ?? []).flatMap((e): string[] => {
+          switch (e.k) {
+            case 'you':
+              return [`ASKED: ${e.text}`]
+            case 'say':
+              return e.text ? [`CLAUDE: ${e.text}`] : []
+            case 'act':
+              return [`DID: ${e.label}`]
+            case 'agent':
+              return [`SUBAGENT ${e.state === 'run' ? 'started' : 'finished'}: ${e.label}`]
+            case 'obj':
+              return [`SHOWED: ${e.title}`]
+            case 'steps':
+              return [`PLAN ${e.title}: ${e.steps.map((st) => `[${st.status}] ${st.text}`).join('; ')}`]
+            case 'note':
+              return [`NOTE: ${e.text}`]
+            default:
+              return []
+          }
+        })
+        // A tab with no transcript yet (a shell, an agent still starting): what is on its screen.
+        if (!lines.length && g.focused) return ['SCREEN:', ...g.focused.visibleText().split(/\r?\n/).filter((l) => l.trim()).slice(-limit)]
+        return lines
+      },
+      send: (id, text) => {
+        const g = this.groups.find((x) => x.id === id)
+        if (!g?.focused) return false
+        if (this.probeSends) {
+          this.probeSends.push({ tab: g.id, text, submit: true })
+          return true
+        }
+        if (g.loom) g.loom.type(text, true)
+        else this.typeTask(g.focused.id, text)
+        return true
+      },
+      // Claude Code is the worker, whatever the default agent is.
+      start: (brief, folder, title) => this.startSession(brief, folder || this.activeGroup?.focused?.cwd || '', title, 'claude'),
+    })
+    this.assistant.onChange = (on) => this.titleBar.setAssistant(on)
+    this.root.appendChild(this.assistant.el)
     // Slack: your DMs and mentions as cards, each one click from a session (ui/Slack.ts).
     this.slackSheet = new SlackSheet()
     this.slackInbox = new SlackInbox({
@@ -385,6 +451,14 @@ export class App {
         if (l) l.host.title = title
         return !!l
       },
+      /** Assistant mode's tools and confirmation guard, without a call (probes). */
+      assistantTool: (name: string, args: Record<string, unknown>) => this.assistant.debugCore.call(name, JSON.stringify(args)),
+      assistantHeard: (itemId: string, text: string) => {
+        this.assistant.debugCore.userSpoke(itemId)
+        this.assistant.debugCore.userHeard(itemId, text)
+      },
+      assistantToggle: () => this.assistant.toggle(),
+      assistantOn: () => this.assistant.on,
       /** A Slack message as if it had just arrived (probes: no Slack connection). */
       slackMessage: (m: Parameters<SlackInbox['arrive']>[0]) => void this.slackInbox.arrive(m),
       /** The Slack sheet, open. */
@@ -1762,14 +1836,14 @@ export class App {
    * Open a tab, start the default agent in it, and give it the brief — without waiting for
    * it. Coming up takes several seconds; the brief goes in when the agent is on screen.
    */
-  private async startSession(task: string, cwd: string, name: string): Promise<string> {
+  private async startSession(task: string, cwd: string, name: string, agentId?: AgentId): Promise<string> {
     const group = await this.newGroup(undefined, cwd || undefined)
     if (name) group.customTitle = name.slice(0, 40)
     const session = group.focused
     if (!session) return ''
     // Start the chosen agent, then wait for it to come up before briefing it. Typing the
     // brief at a shell prompt would run it as a command.
-    const agent = AGENTS[this.config.agent.default] ?? AGENTS.claude
+    const agent = AGENTS[agentId ?? this.config.agent.default] ?? AGENTS.claude
     window.ember.write(session.id, `${[agent.bin, ...(agent.unattended ?? [])].join(' ')}\r`)
     void this.briefWhenOnScreen(group.id, session.id, task)
     return group.id
@@ -2486,6 +2560,7 @@ export class App {
       },
       { id: 'notes', group: 'Notes', title: 'All notes', cli: 'notes', run: () => void this.goPlace('notes') },
       { id: 'note-new', group: 'Notes', title: 'New note', cli: 'note [text]', run: (a) => void this.openNotesIn(this.activeGroup, 'new', a.join(' ') || undefined) },
+      { id: 'assistant', group: 'Assistant', title: 'Assistant: talk to your sessions (start or end)', hint: 'Ctrl+Shift+Space', cli: 'assistant', aliases: ['voice'], run: () => this.assistant.toggle() },
       { id: 'slack', group: 'Slack', title: 'Slack: connect, or see how it is connected', cli: 'slack', run: () => this.slackSheet.show() },
       { id: 'todo', group: 'Todo', title: 'Todo list', hint: 'Ctrl+Shift+D', cli: 'todo', aliases: ['t'], run: () => void this.goPlace('todo') },
       { id: 'keys', group: 'View', title: 'Keyboard shortcuts', hint: 'F1', cli: 'keys', aliases: ['h'], run: () => this.cheatsheet.toggle() },
@@ -2846,6 +2921,11 @@ export class App {
         if (ctrl && !e.shiftKey && e.code === 'Comma') {
           e.preventDefault()
           this.settings.toggle(this.config)
+          return
+        }
+        if (ctrl && e.shiftKey && e.code === 'Space') {
+          e.preventDefault()
+          this.assistant.toggle()
           return
         }
         if (e.code === 'F1') {
