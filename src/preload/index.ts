@@ -152,6 +152,12 @@ const bridge: EmberBridge = {
     onRun: (cb) => on<{ reqId: string; words: string[]; tabId: string }>('ember:cmd', cb),
     reply: (reqId, r) => ipcRenderer.send('ember:cmd:reply', reqId, r),
   },
+  assistant: {
+    keyStatus: () => ipcRenderer.invoke('ember:assistant:keyStatus'),
+    setKey: (key: string) => ipcRenderer.invoke('ember:assistant:setKey', key),
+    clearKey: () => ipcRenderer.invoke('ember:assistant:clearKey'),
+    token: () => ipcRenderer.invoke('ember:assistant:token'),
+  },
   slack: {
     status: () => ipcRenderer.invoke('ember:slack:status') as Promise<SlackStatus>,
     connect: (a: string, u: string) => ipcRenderer.invoke('ember:slack:connect', a, u) as Promise<SlackStatus>,

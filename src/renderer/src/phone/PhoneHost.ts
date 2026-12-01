@@ -193,6 +193,11 @@ export class PhoneHost {
     for (const u of this.unsubs) u()
   }
 
+  /** A tab's latest events, oldest first: what Assistant mode reads a session from. */
+  recent(tab: string, n: number): Ev[] {
+    return (this.events.get(tab) ?? []).slice(-Math.max(1, n))
+  }
+
   /** A phone left the account: stop streaming to it. */
   forget(phoneId: string): void {
     this.watching.delete(phoneId)

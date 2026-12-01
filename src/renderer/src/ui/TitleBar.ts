@@ -13,7 +13,12 @@ const svg = (d: string) =>
 export class TitleBar {
   readonly el: HTMLElement
 
-  constructor(private readonly onToggleSidebar: () => void) {
+  private readonly assistantBtn: HTMLButtonElement
+
+  constructor(
+    private readonly onToggleSidebar: () => void,
+    onAssistant: () => void = () => {},
+  ) {
     this.el = document.createElement('header')
     this.el.className = 'ember-titlebar'
 
@@ -43,7 +48,22 @@ export class TitleBar {
     drag.className = 'ember-drag'
     drag.addEventListener('dblclick', () => window.ember.window.toggleMaximize())
 
-    this.el.append(brand, drag, this.buildWindowControls())
+    // Assistant mode: one press to talk, one press to end.
+    this.assistantBtn = document.createElement('button')
+    this.assistantBtn.className = 'ember-sidebar-toggle ember-assistant-btn'
+    this.assistantBtn.title = 'Assistant: talk to your sessions  (Ctrl+Shift+Space · ember assistant)'
+    this.assistantBtn.setAttribute('aria-label', 'Assistant')
+    this.assistantBtn.setAttribute('aria-pressed', 'false')
+    this.assistantBtn.innerHTML = svg('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>')
+    this.assistantBtn.addEventListener('click', () => onAssistant())
+
+    this.el.append(brand, drag, this.assistantBtn, this.buildWindowControls())
+  }
+
+  /** The mic button shows whether a call is on. */
+  setAssistant(on: boolean): void {
+    this.assistantBtn.classList.toggle('is-on', on)
+    this.assistantBtn.setAttribute('aria-pressed', String(on))
   }
 
   private buildWindowControls(): HTMLElement {

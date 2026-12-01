@@ -506,8 +506,68 @@ export class Settings {
         },
       })
     }
-    wrap.append(h, this.agents.el, this.buildBrain())
+    wrap.append(h, this.agents.el, this.buildBrain(), this.buildAssistant())
     return wrap
+  }
+
+  /**
+   * Assistant mode's OpenAI key. Write-only from here: main encrypts and keeps it, and this
+   * page only ever learns whether one is saved (main/assistant.ts).
+   */
+  private buildAssistant(): HTMLElement {
+    const box = document.createElement('div')
+    box.className = 'ember-brain ember-assistant-settings'
+    const h = document.createElement('h3')
+    h.textContent = 'Assistant'
+    const lead = document.createElement('p')
+    lead.className = 'ember-brain-lead'
+    lead.textContent =
+      'Talk to your sessions (Ctrl+Shift+Space, or the mic in the title bar). OpenAI’s realtime model does the talking; your Claude Code sessions do the work. Needs your OpenAI API key, kept encrypted on this machine and never shown again.'
+    const row = document.createElement('form')
+    row.className = 'ember-assistant-key'
+    const input = document.createElement('input')
+    input.type = 'password'
+    input.autocomplete = 'off'
+    input.spellcheck = false
+    input.placeholder = 'sk-…'
+    input.setAttribute('aria-label', 'OpenAI API key')
+    const save = document.createElement('button')
+    save.type = 'submit'
+    save.className = 'ember-agents-btn'
+    save.textContent = 'Save key'
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'ember-agents-btn'
+    remove.textContent = 'Remove'
+    const status = document.createElement('div')
+    status.className = 'ember-brain-list ember-assistant-keystatus'
+    const paint = (st: { saved: boolean; secure: boolean; error?: string }) => {
+      remove.hidden = !st.saved
+      status.textContent = st.error
+        ? st.error
+        : st.saved
+          ? 'Key saved (encrypted). Paste a new one to replace it.'
+          : st.secure
+            ? 'No key saved.'
+            : 'This system cannot encrypt secrets, so no key can be saved.'
+      status.classList.toggle('is-error', !!st.error)
+    }
+    row.addEventListener('submit', (e) => {
+      e.preventDefault()
+      const key = input.value.trim()
+      if (!key) return
+      save.disabled = true
+      void window.ember.assistant.setKey(key).then((st) => {
+        save.disabled = false
+        if (!st.error) input.value = ''
+        paint(st)
+      })
+    })
+    remove.addEventListener('click', () => void window.ember.assistant.clearKey().then(paint))
+    void window.ember.assistant.keyStatus().then(paint)
+    row.append(input, save, remove)
+    box.append(h, lead, row, status)
+    return box
   }
 
   /**

@@ -7,6 +7,7 @@ import { registerIpc } from './ipc.js'
 import { ConPtyHost } from './pty/ConPtyHost.js'
 import { createWindow } from './window.js'
 import { registerPermissions } from './permissions.js'
+import { registerAssistant } from './assistant.js'
 import { registerBrain } from './brain.js'
 import { startBridge, stopBridge } from './bridge.js'
 import { preferFastGpu, relaunchForGpu } from './gpu.js'
@@ -128,6 +129,7 @@ if (app.isPackaged && !app.requestSingleInstanceLock()) {
     registerIpc(host)
     registerPermissions()
     registerBrain()
+    registerAssistant()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow(loadConfig())
