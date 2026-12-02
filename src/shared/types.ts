@@ -307,6 +307,10 @@ export interface EmberConfig {
   agent: AgentConfig
   /** How an agent tab shows by default: Ember's canvas, or the agent's own screen. Remembered. */
   agentView?: 'canvas' | 'cli'
+  /** How the canvas and the agent's CLI share a tab: stacked (canvas above, the CLI's live area below) or side by side (the whole CLI left, the canvas right). Remembered. */
+  agentLayout?: 'stack' | 'side'
+  /** Side by side: the CLI's share of the tab's width, 0.2..0.6 (default 0.3). */
+  agentSplit?: number
   /** Ember Brain: one memory, instructions and skills for every agent. On unless turned off. */
   brain?: { sync: boolean }
   /**

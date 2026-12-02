@@ -57,7 +57,8 @@ export interface WebviewTag extends HTMLElement {
 export function viewSwitch(cli: boolean): string {
   return (
     `<span class="loom-view-switch" role="group" aria-label="View">` +
-    `<button type="button" data-view="canvas" class="${cli ? '' : 'is-on'}" aria-pressed="${!cli}" title="Ember's canvas (Ctrl+\`)">Canvas</button>` +
+    `<button type="button" data-view="canvas" class="${cli ? '' : 'is-on'}" aria-pressed="${!cli}" title="Canvas above, the CLI's prompt below">Canvas</button>` +
+    `<button type="button" data-view="side" aria-pressed="false" title="The CLI on the left, the canvas on the right (Ctrl+Shift+\`)">Split</button>` +
     `<button type="button" data-view="cli" class="${cli ? 'is-on' : ''}" aria-pressed="${cli}" title="The agent's own screen (Ctrl+\`)">CLI</button>` +
     `</span>`
   )

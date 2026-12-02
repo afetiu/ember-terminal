@@ -13,6 +13,11 @@ const WRAPPED = new Set(['claude', 'codex'])
 const MIN_CANVAS = 96
 /** The seam between the canvas and the CLI, in px. */
 export const DIVIDER_H = 9
+/** Side by side: the seam between the CLI (left) and the canvas (right), in px. */
+const SEAM_W = 10
+/** Side by side: the least the CLI and the canvas keep, in px. */
+const MIN_TERM_W = 300
+const MIN_CANVAS_W = 360
 
 /**
  * The agent the tab's shell is running, and the tab's layout while it runs.
@@ -31,6 +36,10 @@ export const DIVIDER_H = 9
 export class AgentHost {
   /** The seam between canvas and CLI: a hairline, nothing to grab (the height is the CLI's). */
   readonly divider = div('loom-divider', '<span class="loom-divider-line"></span>')
+  /** Side by side: the upright seam between the CLI and the canvas, dragged to resize. */
+  readonly seam = div('loom-seam', '<span class="loom-seam-line"></span>')
+  /** Side by side: the CLI's width last laid out, in px (0: not side by side). */
+  private sidePx = 0
   /** "Starting Claude Code…", over the shell until the agent's own screen is up. */
   private readonly starting = div('loom-starting')
   /** The CLI box: the live area of the real terminal. */
@@ -68,9 +77,47 @@ export class AgentHost {
     this.liveView = new LiveView(v.session, cursorColor)
     // The box drew a frame of another height: the canvas and the seam follow in the same frame.
     this.liveView.onDrawn = () => {
-      if (this.v.mode === 'claude' && !this.v.raw) this.fit()
+      if (this.v.mode === 'claude' && !this.v.raw && !this.v.side) this.fit()
     }
     this.liveView.onHeight = () => this.v.schedule()
+    this.seam.setAttribute('role', 'separator')
+    this.seam.setAttribute('aria-orientation', 'vertical')
+    this.seam.title = 'Drag to resize · double-click for 30 / 70'
+    this.seam.addEventListener('pointerdown', (e) => this.dragSeam(e))
+    this.seam.addEventListener('dblclick', () => {
+      this.v.setSplit(0.3, true)
+    })
+  }
+
+  /** Drag the side-by-side seam: the CLI's share of the tab follows the pointer. */
+  private dragSeam(e: PointerEvent): void {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const v = this.v
+    this.seam.setPointerCapture(e.pointerId)
+    this.seam.classList.add('is-dragging')
+    document.body.classList.add('is-seam-drag')
+    const move = (ev: PointerEvent) => {
+      const r = v.panes.getBoundingClientRect()
+      if (!r.width) return
+      v.setSplit((ev.clientX - r.left - SEAM_W / 2) / r.width, false)
+    }
+    const up = (ev: PointerEvent) => {
+      this.seam.removeEventListener('pointermove', move)
+      this.seam.removeEventListener('pointerup', up)
+      this.seam.removeEventListener('pointercancel', up)
+      this.seam.classList.remove('is-dragging')
+      document.body.classList.remove('is-seam-drag')
+      try {
+        this.seam.releasePointerCapture(ev.pointerId)
+      } catch {
+        /* already released */
+      }
+      v.setSplit(v.split, true)
+    }
+    this.seam.addEventListener('pointermove', move)
+    this.seam.addEventListener('pointerup', up)
+    this.seam.addEventListener('pointercancel', up)
   }
 
   /** Claude Code is running in the tab. */
@@ -142,6 +189,11 @@ export class AgentHost {
     this.agentChanged(wrapped ? agent : null)
     if (v.raw && (mode === 'claude' || (mode === 'app' && !!agent))) mode = 'raw'
     v.session.setStill(wrapped)
+    if (mode === 'claude' && v.side) {
+      this.layoutSide()
+      return
+    }
+    this.unside()
     if (mode === 'claude') {
       this.layoutSplit()
       return
@@ -256,6 +308,52 @@ export class AgentHost {
     v.sizeCanvas(px > 0 ? top - DIVIDER_H : total)
   }
 
+  /**
+   * Side by side: the real CLI, whole and seen, on the left; the canvas on the right.
+   *
+   * No live box here: the terminal is the agent's own full screen, its PTY sized to the
+   * left column (the pane's ResizeObserver refits it), and the person types into it as in
+   * any terminal. The stream engine still reads the live area, unseen, for the working line.
+   */
+  private layoutSide(): void {
+    const v = this.v
+    const total = v.panes.clientWidth
+    const height = v.panes.clientHeight
+    if (!total || !height) return
+    v.setMode('claude', true)
+    v.rawPill.classList.remove('is-on')
+    this.divider.classList.remove('is-on')
+    if (this.liveView.el.classList.contains('is-on')) this.liveView.show(false)
+    this.boxPx = 0
+    const pane = v.session.el
+    pane.classList.remove('is-under')
+    if (pane.style.top) this.place(0)
+    v.panes.classList.add('is-side')
+    if (!this.seam.isConnected) v.panes.appendChild(this.seam)
+    const most = Math.max(MIN_TERM_W, total - MIN_CANVAS_W - SEAM_W)
+    const termW = Math.round(Math.min(most, Math.max(MIN_TERM_W, total * v.split)))
+    if (termW !== this.sidePx || !pane.style.right) {
+      this.sidePx = termW
+      pane.style.right = `${total - termW}px`
+      this.seam.style.left = `${termW}px`
+    }
+    this.seam.classList.add('is-on')
+    v.sizeCanvas(height, termW + SEAM_W)
+    this.look()
+  }
+
+  /** Not side by side: the pane, the canvas and the seam back to the stacked layout. */
+  private unside(): void {
+    if (!this.sidePx && !this.v.panes.classList.contains('is-side')) return
+    const v = this.v
+    this.sidePx = 0
+    v.panes.classList.remove('is-side')
+    v.session.el.style.right = ''
+    this.seam.classList.remove('is-on')
+    this.seam.remove()
+    v.sizeCanvas(parseFloat(v.el.style.height) || 0, 0)
+  }
+
   /** Not split: the real terminal seen again, the box away. */
   private unsplit(): void {
     this.place(0)
@@ -323,7 +421,7 @@ export class AgentHost {
     const v = this.v
     const text = v.hint.querySelector('.loom-hint-text')
     if (text && this.onAgent)
-      text.textContent = this.promptSeen ? `${this.who} is below. What it says and shows appears here.` : `${this.who} is starting…`
+      text.textContent = this.promptSeen ? `${this.who} is ${v.side ? 'on the left' : 'below'}. What it says and shows appears here.` : `${this.who} is starting…`
     const open = v.input.ctxMenu.classList.contains('is-on') || v.notebook.drawer.classList.contains('is-on')
     v.hint.classList.toggle('is-gone', !v.feed.isEmpty || this.working || open)
   }
@@ -333,6 +431,8 @@ export class AgentHost {
     this.liveView.dispose()
     this.v.session.el.classList.remove('is-under')
     this.divider.remove()
+    this.seam.remove()
+    this.v.session.el.style.right = ''
     this.starting.remove()
   }
 }
