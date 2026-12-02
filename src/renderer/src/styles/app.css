@@ -4056,3 +4056,8 @@ body.sidebar-mini .ember-places {
   display: block;
   margin: 4px auto 0;
 }
+
+/* The rail has no room for the machine and plan readings: they come back with the names. */
+body.sidebar-mini .ember-vitals {
+  display: none !important;
+}

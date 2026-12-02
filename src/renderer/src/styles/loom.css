@@ -5673,3 +5673,50 @@
   color: var(--l-faint);
   font-size: 0.9em;
 }
+
+/* ---------------------------------------------------------------- side by side
+
+   The CLI and the canvas share the tab instead of taking turns: the agent's whole real
+   screen on the left (its PTY sized to that column), the canvas on the right. host.ts sets
+   the pane's right edge and the canvas's left edge; the seam between them is dragged. */
+.has-loom.is-side > .loom.is-on {
+  right: 0;
+  border-left: 1px solid color-mix(in srgb, var(--c-fg) 8%, transparent);
+}
+.loom-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 7;
+  display: none;
+  cursor: col-resize;
+  touch-action: none;
+}
+.loom-seam.is-on {
+  display: block;
+}
+.loom-seam-line {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+.loom-seam:hover .loom-seam-line,
+.loom-seam.is-dragging .loom-seam-line {
+  background: color-mix(in srgb, var(--c-accent) 70%, transparent);
+}
+body.is-seam-drag,
+body.is-seam-drag * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+/* Side by side, the canvas is narrower: its words keep their reading width but start
+   closer to the seam. */
+.has-loom.is-side .loom-scroll {
+  padding-left: 18px;
+}

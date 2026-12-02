@@ -144,6 +144,12 @@ export class App {
     this.root.appendChild(App.ground())
 
     this.columnW = config.window.sidebarWidth
+    // Side by side starts with the sidebar folded to its rail (see setAgentLayout).
+    if (config.agentLayout === 'side') {
+      document.body.classList.add('sidebar-mini')
+      this.unfoldOnStack = true
+      this.columnW = App.MINI_SIDEBAR_PX
+    }
 
     this.titleBar = new TitleBar(
       () => this.toggleSidebar(),
@@ -739,7 +745,7 @@ export class App {
   private applyCssVars(): void {
     document.body.classList.toggle('labs-off', !this.config.labs?.enabled)
     const s = document.documentElement.style
-    const { motion, theme, window: win, font, effects } = this.config
+    const { motion, theme, font, effects } = this.config
     const scale = motion.scale
     s.setProperty('--m-tab-switch', `${Math.round(motion.tabSwitchMs * scale)}ms`)
     s.setProperty('--m-pane-spawn', `${Math.round(motion.paneSpawnMs * scale)}ms`)
@@ -769,7 +775,7 @@ export class App {
     s.setProperty('--ui-font', LOOK_INFO[look].ui)
     // Writing surfaces (notes, the todo list) follow the terminal's size, not a fixed one.
     s.setProperty('--app-size', `${font.size}px`)
-    s.setProperty('--sidebar-w', `${win.sidebarWidth}px`)
+    s.setProperty('--sidebar-w', `${this.columnWidth()}px`)
     s.setProperty('--fx-glow', String(effects.glow))
     s.setProperty('--fx-scanlines', String(effects.scanlines))
     s.setProperty('--fx-vignette', String(effects.vignette))
@@ -880,6 +886,36 @@ export class App {
     this.setColumn(this.columnWidth())
     // The cards lay themselves out differently once the names are gone.
     this.syncTabs()
+  }
+
+  /**
+   * How agent tabs lay out the canvas and the CLI: stacked (the canvas above, the CLI's live
+   * area below) or side by side (the whole CLI left, the canvas right). One choice for every
+   * tab, remembered. Side by side also folds the sidebar to its rail, to give the width back
+   * to the two columns; going back to stacked unfolds it again if it was open before.
+   */
+  setAgentLayout(layout: 'stack' | 'side', split?: number): void {
+    const was = this.config.agentLayout === 'side' ? 'side' : 'stack'
+    const f = split ?? this.config.agentSplit ?? 0.3
+    if (was === layout && (this.config.agentSplit ?? 0.3) === f) return
+    this.config = { ...this.config, agentLayout: layout, agentSplit: f }
+    window.ember.saveConfig(this.config)
+    for (const g of this.groups) g.loom?.applyLayout(layout === 'side', f)
+    if (was !== layout) this.foldForLayout(layout)
+  }
+
+  /** The sidebar was open when side by side folded it: open it again on going back. */
+  private unfoldOnStack = false
+
+  private foldForLayout(layout: 'stack' | 'side'): void {
+    const mini = document.body.classList.contains('sidebar-mini')
+    if (layout === 'side') {
+      this.unfoldOnStack = !mini
+      if (!mini) this.toggleSidebar()
+    } else if (this.unfoldOnStack && mini) {
+      this.unfoldOnStack = false
+      this.toggleSidebar()
+    }
   }
 
   /** Wide enough for a badge and its padding, and nothing more. */
@@ -1062,6 +1098,7 @@ export class App {
           this.config = { ...this.config, agentView: view }
           window.ember.saveConfig(this.config)
         },
+        saveLayout: (layout, split) => this.setAgentLayout(layout, split),
         changed: () => this.syncTabs(),
       })
     }
@@ -2506,6 +2543,15 @@ export class App {
         run: () => this.toggleBroadcast(),
       },
       { id: 'sidebar', group: 'View', title: 'Toggle sidebar', hint: 'Ctrl+B', cli: 'sidebar', aliases: ['sb'], run: () => this.toggleSidebar() },
+      {
+        id: 'layout',
+        group: 'View',
+        title: this.config.agentLayout === 'side' ? 'Layout: canvas above, CLI below' : 'Layout: CLI and canvas side by side',
+        hint: 'Ctrl+Shift+`',
+        cli: 'layout side|stack',
+        aliases: ['split', 'side'],
+        run: (a) => this.setAgentLayout(a[0] === 'stack' ? 'stack' : a[0] === 'side' ? 'side' : this.config.agentLayout === 'side' ? 'stack' : 'side'),
+      },
       {
         // `ember theme` names the looks; `ember theme smoke` puts one on.
         id: 'theme',

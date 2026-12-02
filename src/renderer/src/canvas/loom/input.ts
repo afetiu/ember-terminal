@@ -35,6 +35,15 @@ export class CanvasInput {
       return
     }
     const inTerm = !!(e.target as HTMLElement | null)?.closest?.('.xterm')
+    // Ctrl+Shift+`: stacked ⇄ side by side (the CLI left, the canvas right).
+    if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'Backquote') {
+      if (v.mode === 'claude' || v.mode === 'raw') {
+        e.preventDefault()
+        e.stopPropagation()
+        v.setLayout(!v.side)
+      }
+      return
+    }
     // Ctrl+` in the terminal or on the canvas: the CLI takes the whole tab, or gives it back.
     if (e.ctrlKey && !e.altKey && e.code === 'Backquote') {
       if (v.mode === 'claude' || v.mode === 'raw') {
