@@ -759,6 +759,9 @@ export class Feed {
     this.actEl = null
     this.hydrate(div, r.diagrams, r.images)
     const card = answerCard(div, (line) => this.ctx.send(line, true))
+    // Side by side the CLI already has the words: the canvas keeps the reply's links as chips.
+    const links = linkChips(div)
+    if (links) div.prepend(links)
     if (this.group) this.group.questions = !!card
     this.endsAsking = !!card
   }
@@ -1019,4 +1022,30 @@ export class Feed {
 
 function cap(s: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : s
+}
+
+/**
+ * The reply's links as one row of chips, for the side-by-side canvas (CSS shows it only
+ * there): each address once, a GitHub pull request or issue named `repo#N`.
+ */
+function linkChips(say: HTMLElement): HTMLElement | null {
+  const seen = new Set<string>()
+  const chips: string[] = []
+  for (const a of say.querySelectorAll<HTMLAnchorElement>('a.loom-link')) {
+    const href = a.getAttribute('href') ?? ''
+    if (!/^https?:/i.test(href) || seen.has(href)) continue
+    seen.add(href)
+    const gh = /github\.com\/[^/]+\/([^/]+)\/(?:pull|issues)\/(\d+)/i.exec(href)
+    const text = (a.textContent ?? '').trim()
+    const label = gh
+      ? text.startsWith('#') || text === href
+        ? `${gh[1]}#${gh[2]}`
+        : text
+      : text && text !== href
+        ? text
+        : href.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')
+    chips.push(`<a class="loom-link loom-linkchip" href="${escapeHtml(href)}" title="${escapeHtml(href)}">${escapeHtml(label.length > 48 ? label.slice(0, 47) + '…' : label)}</a>`)
+  }
+  if (!chips.length) return null
+  return el('div', 'loom-digest', `<span class="loom-digest-label">Links</span>${chips.join('')}`)
 }

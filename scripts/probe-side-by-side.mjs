@@ -35,9 +35,13 @@ const at = () => new Date(t0 + n * 240_000).toISOString()
 const u = (content) => ({ type: 'user', uuid: `u${++n}`, timestamp: at(), message: { role: 'user', content } })
 const a = (text) => ({ type: 'assistant', uuid: `a${++n}`, timestamp: at(), message: { role: 'assistant', content: [{ type: 'text', text }] } })
 const lines = [
-  u('why does checkout return 503 under load?'),
+  u('why does checkout return 503 under load? check the open PRs too'),
+  a('Checking the gateway logs and the open pull requests…'),
   a(
-    '## What I found\n\nThe payment client opens a new connection per request, and the pool caps at **20**. Under load the queue fills and the gateway times out at 30 s.\n\n| Step | Time | Note |\n|---|---|---|\n| Gateway | 4 ms | fine |\n| Payment client | 29.8 s | waits for a socket |\n| Store write | 12 ms | fine |\n\nNext: reuse one keep-alive agent and raise the pool to 100.',
+    '## What I found\n\nThe payment client opens a new connection per request, and the pool caps at **20**. Under load the queue fills and the gateway times out at 30 s.\n\n' +
+      '- [#412](https://github.com/acme/checkout/pull/412): raises the pool, still open\n- [#415](https://github.com/acme/checkout/pull/415): keep-alive agent, draft\n- Runbook: https://wiki.example.com/checkout/503\n\n' +
+      '| Step | Time | Note |\n|---|---|---|\n| Gateway | 4 ms | fine |\n| Payment client | 29.8 s | waits for a socket |\n| Store write | 12 ms | fine |\n\n' +
+      '1. Next step: A) merge #415 and raise the pool to 100, B) load-test first, or C) something else?',
   ),
 ]
 
@@ -82,7 +86,7 @@ try {
       const panes = document.querySelector('.loom[data-tab-id="' + TAB + '"]')?.parentElement
       const loom = panes?.querySelector('.loom')
       const pane = panes?.querySelector('.ember-pane')
-      const seam = panes?.querySelector('.loom-seam')
+      const seam = panes?.querySelector('.loom-splitter')
       const live = panes?.querySelector('.loom-live')
       const pr = panes?.getBoundingClientRect(), lr = loom?.getBoundingClientRect(), tr = pane?.getBoundingClientRect()
       const d = window.__ember.loom()
@@ -131,7 +135,7 @@ try {
   check('Split again', g.side && g.mini && g.lit.includes('side'))
 
   // Drag the seam to 40%.
-  const box = await ev(`(() => { const p0 = document.querySelector('.loom[data-tab-id="${tab}"]').parentElement; const s = p0.querySelector('.loom-seam').getBoundingClientRect(); const p = p0.getBoundingClientRect(); return { x: s.left + s.width / 2, y: s.top + 200, pl: p.left, pw: p.width } })()`)
+  const box = await ev(`(() => { const p0 = document.querySelector('.loom[data-tab-id="${tab}"]').parentElement; const s = p0.querySelector('.loom-splitter').getBoundingClientRect(); const p = p0.getBoundingClientRect(); return { x: s.left + s.width / 2, y: s.top + 200, pl: p.left, pw: p.width } })()`)
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 })
   const to = box.pl + box.pw * 0.4
   for (let i = 1; i <= 8; i++) {

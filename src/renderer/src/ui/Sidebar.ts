@@ -371,7 +371,12 @@ export class Sidebar {
         this.list.appendChild(node.root)
       }
       node.model = card
-      if (node.title.textContent !== card.title) node.title.textContent = card.title
+      if (node.title.textContent !== card.title) {
+        node.title.textContent = card.title
+        node.root.title = card.title
+        const mono = node.root.querySelector('.ember-card-mono')
+        if (mono) mono.textContent = monogram(card.title)
+      }
 
       this.renderMeta(node, card)
 
@@ -473,6 +478,12 @@ export class Sidebar {
     // The state as a dot: working (the accent, breathing), waiting for you (amber), resting.
     const badge = document.createElement('span')
     badge.className = 'ember-card-state'
+    // The folded rail's face for the tab: its first letter (the name shows on hover).
+    const mono = document.createElement('span')
+    mono.className = 'ember-card-mono'
+    mono.setAttribute('aria-hidden', 'true')
+    mono.textContent = monogram(card.title)
+    root.title = card.title
 
     const body = document.createElement('div')
     body.className = 'ember-card-body'
@@ -521,7 +532,7 @@ export class Sidebar {
     close.addEventListener('lostpointercapture', release)
     close.addEventListener('click', (e) => e.stopPropagation())
 
-    root.append(badge, body, close)
+    root.append(badge, mono, body, close)
     root.addEventListener('click', () => this.handlers.onSelect(card.id))
     this.wireReorder(root, card.id)
     root.addEventListener('dblclick', (e) => {
@@ -746,4 +757,10 @@ export class Sidebar {
     this.unsubTick?.()
     this.unsubTick = null
   }
+}
+
+/** A tab's letter on the folded rail: the first letter or digit of its name, upper-cased. */
+function monogram(title: string): string {
+  const m = /[\p{L}\p{N}]/u.exec(title)
+  return m ? m[0].toLocaleUpperCase() : '·'
 }

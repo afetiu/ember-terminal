@@ -37,7 +37,7 @@ export class AgentHost {
   /** The seam between canvas and CLI: a hairline, nothing to grab (the height is the CLI's). */
   readonly divider = div('loom-divider', '<span class="loom-divider-line"></span>')
   /** Side by side: the upright seam between the CLI and the canvas, dragged to resize. */
-  readonly seam = div('loom-seam', '<span class="loom-seam-line"></span>')
+  readonly seam = div('loom-splitter', '<span class="loom-splitter-line"></span>')
   /** Side by side: the CLI's width last laid out, in px (0: not side by side). */
   private sidePx = 0
   /** "Starting Claude Code…", over the shell until the agent's own screen is up. */

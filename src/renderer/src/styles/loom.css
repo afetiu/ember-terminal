@@ -5683,7 +5683,7 @@
   right: 0;
   border-left: 1px solid color-mix(in srgb, var(--c-fg) 8%, transparent);
 }
-.loom-seam {
+.loom-splitter {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -5693,10 +5693,10 @@
   cursor: col-resize;
   touch-action: none;
 }
-.loom-seam.is-on {
+.loom-splitter.is-on {
   display: block;
 }
-.loom-seam-line {
+.loom-splitter-line {
   position: absolute;
   top: 14px;
   bottom: 14px;
@@ -5706,8 +5706,8 @@
   background: transparent;
   transition: background-color 140ms ease;
 }
-.loom-seam:hover .loom-seam-line,
-.loom-seam.is-dragging .loom-seam-line {
+.loom-splitter:hover .loom-splitter-line,
+.loom-splitter.is-dragging .loom-splitter-line {
   background: color-mix(in srgb, var(--c-accent) 70%, transparent);
 }
 body.is-seam-drag,
@@ -5719,4 +5719,71 @@ body.is-seam-drag * {
    closer to the seam. */
 .has-loom.is-side .loom-scroll {
   padding-left: 18px;
+}
+
+/* ---------------------------------------------------------------- side by side: complement, don't repeat
+
+   The CLI on the left already shows the conversation's words, so the canvas beside it
+   keeps only what a terminal cannot do well: tables, diagrams, pictures, answer and action
+   buttons, the reply's links as chips, edits as diffs, the steps, the plan and everything
+   pinned. Your prompt shrinks to one line that names the turn. Stacked, nothing changes. */
+.loom-digest {
+  display: none;
+}
+.has-loom.is-side .loom-digest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 12px;
+}
+.loom-digest-label {
+  margin-right: 4px;
+  font: 600 10.5px/1 var(--ui-font, system-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--l-faint);
+}
+.has-loom.is-side .loom-digest .loom-linkchip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.86em;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 30%, transparent);
+}
+.has-loom.is-side .loom-digest .loom-linkchip:hover {
+  background: color-mix(in srgb, var(--c-accent) 22%, transparent);
+}
+/* The reply's words are in the CLI: only what draws better here stays. */
+.has-loom.is-side .loom-say > :not(.loom-digest, .loom-table, .loom-diagram, .loom-answers, .loom-img, .loom-img-remote, p:has(.loom-img, .loom-img-remote, .loom-act)) {
+  display: none;
+}
+.has-loom.is-side .loom-say > p:has(.loom-act) {
+  font-size: 0;
+}
+.has-loom.is-side .loom-say > p:has(.loom-act) .loom-act {
+  font-size: var(--fs-13, 13px);
+}
+.has-loom.is-side .loom-writing {
+  display: none;
+}
+/* A reply with nothing beyond words: one quiet line pointing at them. */
+.has-loom.is-side .loom-say:not(:has(~ .loom-say)):not(:has(> .loom-digest, > .loom-table, > .loom-diagram, > .loom-answers, > .loom-img, > p .loom-img, > p .loom-img-remote, > p .loom-act))::before {
+  content: '← reply in the CLI';
+  display: block;
+  margin: 2px 0 10px;
+  font: 500 12px/1.4 var(--ui-font, system-ui);
+  color: var(--l-faint);
+}
+/* Your prompt: one line, the turn's name. */
+.has-loom.is-side .loom-ask .loom-ask-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
