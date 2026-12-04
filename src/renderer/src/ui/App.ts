@@ -31,6 +31,7 @@ import { LOOKS, LOOK_INFO, findLook, type Look } from '@shared/looks'
 import { snowfallGround, terrariumGround, tideGround } from './grounds'
 import type { ActivityState, AttentionKind } from '../core/Activity'
 import { LoomView } from '../canvas/LoomView'
+import { ProjectDesk } from '../core/Projects'
 
 /**
  * Owns the session groups, the sidebar, and the switch transition.
@@ -58,6 +59,8 @@ export class App {
   private phone: PhoneHost | null = null
   /** Assistant mode: a voice call about the sessions on this desk (assistant/Assistant.ts). */
   private readonly assistant: Assistant
+  /** Projects: a coordinator tab and its threads (core/Projects.ts). */
+  private readonly desk: ProjectDesk
   /** The first run, in the empty desk, until setup is done. */
   private firstRun: FirstRun | null = null
   private readonly pairSheet: PairSheet
@@ -297,33 +300,7 @@ export class App {
               last: said && 'text' in said ? said.text : '',
             }
           }),
-      read: (id, limit) => {
-        const g = this.groups.find((x) => x.id === id)
-        if (!g) return []
-        const lines = (this.phone?.recent(id, limit) ?? []).flatMap((e): string[] => {
-          switch (e.k) {
-            case 'you':
-              return [`ASKED: ${e.text}`]
-            case 'say':
-              return e.text ? [`CLAUDE: ${e.text}`] : []
-            case 'act':
-              return [`DID: ${e.label}`]
-            case 'agent':
-              return [`SUBAGENT ${e.state === 'run' ? 'started' : 'finished'}: ${e.label}`]
-            case 'obj':
-              return [`SHOWED: ${e.title}`]
-            case 'steps':
-              return [`PLAN ${e.title}: ${e.steps.map((st) => `[${st.status}] ${st.text}`).join('; ')}`]
-            case 'note':
-              return [`NOTE: ${e.text}`]
-            default:
-              return []
-          }
-        })
-        // A tab with no transcript yet (a shell, an agent still starting): what is on its screen.
-        if (!lines.length && g.focused) return ['SCREEN:', ...g.focused.visibleText().split(/\r?\n/).filter((l) => l.trim()).slice(-limit)]
-        return lines
-      },
+      read: (id, limit) => this.tabLines(id, limit),
       send: (id, text) => {
         const g = this.groups.find((x) => x.id === id)
         if (!g?.focused) return false
@@ -339,6 +316,43 @@ export class App {
       start: (brief, folder, title) => this.startSession(brief, folder || this.activeGroup?.focused?.cwd || '', title, 'claude'),
     })
     this.assistant.onChange = (on) => this.titleBar.setAssistant(on)
+    this.desk = new ProjectDesk({
+      openTab: async (cwd, title) => {
+        const group = await this.newGroup(undefined, cwd)
+        group.customTitle = title.slice(0, 40)
+        const session = group.focused
+        this.syncTabs()
+        return session ? { tabId: group.id, sessionId: session.id } : null
+      },
+      launch: async (tabId, sessionId, command) => {
+        const session = this.groups.find((g) => g.id === tabId)?.panes.find((p) => p.id === sessionId)
+        if (session) await this.typeCommand(session, command)
+      },
+      brief: (tabId, sessionId, text) => this.briefWhenOnScreen(tabId, sessionId, text),
+      send: (tabId, text) => {
+        const g = this.groups.find((x) => x.id === tabId)
+        if (!g?.focused) return false
+        if (g.loom) g.loom.type(text, true)
+        else this.typeTask(g.focused.id, text)
+        return true
+      },
+      read: (tabId, limit) => this.tabLines(tabId, limit),
+      activity: (tabId) => this.groups.find((g) => g.id === tabId)?.focused?.activity.current ?? null,
+      exists: (tabId) => this.groups.some((g) => g.id === tabId),
+      focus: (tabId) => this.activate(tabId, true),
+      placeAfter: (tabId, siblings) => {
+        const me = this.groups.find((g) => g.id === tabId)
+        const at = Math.max(-1, ...siblings.map((id) => this.indexOf(id)))
+        if (!me || at < 0) return
+        const rest = this.groups.filter((g) => g !== me)
+        const anchor = this.groups[at]!
+        rest.splice(rest.indexOf(anchor) + 1, 0, me)
+        this.groups.length = 0
+        this.groups.push(...rest)
+        this.syncTabs()
+      },
+      toast: (text) => this.flashToast(text),
+    })
     this.root.appendChild(this.assistant.el)
     // Slack: your DMs and mentions as cards, each one click from a session (ui/Slack.ts).
     this.slackSheet = new SlackSheet()
@@ -1392,6 +1406,7 @@ export class App {
     group.dispose()
     window.ember.panel.forget(id)
     this.claudeByTab.delete(id)
+    this.desk.forget(id)
 
     if (this.groups.length === 0) {
       // Nothing left to show: the window stays, with the empty state and the sidebar's
@@ -1536,6 +1551,35 @@ export class App {
   }
 
   /** Apply a new card order to the underlying group list. */
+  /** A tab's recent messages and actions, oldest first: what the assistant and a coordinator read. */
+  private tabLines(id: string, limit: number): string[] {
+    const g = this.groups.find((x) => x.id === id)
+    if (!g) return []
+    const lines = (this.phone?.recent(id, limit) ?? []).flatMap((e): string[] => {
+      switch (e.k) {
+        case 'you':
+          return [`ASKED: ${e.text}`]
+        case 'say':
+          return e.text ? [`CLAUDE: ${e.text}`] : []
+        case 'act':
+          return [`DID: ${e.label}`]
+        case 'agent':
+          return [`SUBAGENT ${e.state === 'run' ? 'started' : 'finished'}: ${e.label}`]
+        case 'obj':
+          return [`SHOWED: ${e.title}`]
+        case 'steps':
+          return [`PLAN ${e.title}: ${e.steps.map((st) => `[${st.status}] ${st.text}`).join('; ')}`]
+        case 'note':
+          return [`NOTE: ${e.text}`]
+        default:
+          return []
+      }
+    })
+    // A tab with no transcript yet (a shell, an agent still starting): what is on its screen.
+    if (!lines.length && g.focused) return ['SCREEN:', ...g.focused.visibleText().split(/\r?\n/).filter((l) => l.trim()).slice(-limit)]
+    return lines
+  }
+
   private reorderGroups(ids: string[]): void {
     // The dragged order for the tabs the sidebar shows; any tab it does not list keeps its
     // place after them. Refusing a partial list here made a dropped card snap back.
@@ -2236,7 +2280,8 @@ export class App {
       const cc = !g.isSplit ? g.loom?.claudeCard : null
       const folder = cc ? folderName(cc.folder) : ''
       const named = !!cc && !g.customTitle && !!cc.title
-      return {
+      const proj = this.desk.card(g.id)
+      const card: CardModel = {
         id: g.id,
         title: cc && !g.customTitle ? `${cc.title || `${cc.agent}${folder ? ` · ${folder}` : ''}`}${cc.cli ? ' (CLI)' : ''}` : g.displayTitle,
         folder: named ? folder : undefined,
@@ -2259,6 +2304,10 @@ export class App {
         claude: this.config.claude.statusLine && (!g.loom || g.loom.isClaude) ? (this.claudeByTab.get(g.id) ?? null) : null,
         need: needOf(activity.state, activity.attention, !!g.loom?.asksQuestions),
       }
+      // A tab of a project says what it is to it: "Coordinator", or the thread's title with
+      // what it last reported. The tab's own need (a permission, a question) comes first.
+      if (!proj) return card
+      return { ...card, title: proj.title, folder: proj.folder, role: proj.role, need: card.need ?? proj.need }
     })
     this.sidebar.render(models, this.activeId)
     this.sidebar.renderNav(this.activePlace(), { todo: this.todoOpen })
@@ -2455,6 +2504,7 @@ export class App {
           return `Opened ${p.name}`
         },
       },
+      ...this.projectRows(),
       {
         id: 'run',
         group: 'Terminal',
@@ -2670,6 +2720,77 @@ export class App {
    * the todo list, `back` on either. They sit before the general rows, so inside the
    * notes `new` means a new note and `open` a note rather than a project.
    */
+  /**
+   * Projects in the palette and as `ember project …`: start one in this folder, and, in a
+   * tab of one, a new thread, each thread to open, and the project's memory.
+   */
+  private projectRows(): CommandSpec[] {
+    const here = () => this.activeGroup?.focused?.cwd || this.activeGroup?.focused?.initialCwd || ''
+    const p = this.desk.projectOf(this.activeId)
+    const rows: CommandSpec[] = [
+      {
+        id: 'project-open',
+        group: 'Project',
+        title: p ? `${p.name}: go to the coordinator` : 'Work on this folder as a project',
+        cli: 'project [dir]',
+        aliases: ['coordinator'],
+        run: (a) => this.desk.open(a.join(' ') || p?.folder || here()),
+      },
+    ]
+    if (!p) return rows
+    rows.push(
+      {
+        id: 'project-thread',
+        group: 'Project',
+        title: `${p.name}: new thread…`,
+        hint: 'brief',
+        cli: 'thread <brief>',
+        run: async (a) => {
+          const brief = a.join(' ').trim()
+          if (!brief) throw new Error('what should the thread do? ember thread fix the Safari export button')
+          const t = await this.desk.startThread(p.id, brief.split(/\s+/).slice(0, 6).join(' '), brief)
+          return `Thread started: ${t.title}`
+        },
+      },
+      {
+        id: 'project-memory',
+        group: 'Project',
+        title: `${p.name}: memory`,
+        cli: 'memory',
+        run: async () => {
+          const id = await this.desk.memoryNote(p.id)
+          if (!id) throw new Error('the memory note could not be opened')
+          await this.openNotesIn(null, 'open', '', id)
+        },
+      },
+      ...p.threads
+        .filter((t) => t.state !== 'done')
+        .map(
+          (t): CommandSpec => ({
+            id: `project-thread-${t.id}`,
+            group: 'Project',
+            title: `Thread: ${t.title}`,
+            hint: t.state === 'review' ? 'review' : t.state,
+            run: () => this.desk.show(p.id, t.id),
+          }),
+        ),
+      {
+        id: 'project-done',
+        group: 'Project',
+        title: 'Mark this thread done',
+        cli: 'done',
+        run: async () => {
+          const card = this.activeId ? this.desk.card(this.activeId) : null
+          const t = card?.role === 'thread' ? p.threads.find((x) => x.title === card.title) : null
+          if (!t) throw new Error('this tab is not a thread')
+          await this.desk.setState(p.id, t.id, 'done')
+          return `${t.title}: done`
+        },
+      },
+    )
+    return rows
+  }
+
   private contextRows(): CommandSpec[] {
     const g = this.activeGroup
     const note = g?.note
