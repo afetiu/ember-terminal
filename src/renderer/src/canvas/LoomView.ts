@@ -58,15 +58,8 @@ export interface LoomHooks {
   openPlace?(place: 'todo' | 'notes'): void
   /** Remember the view the person chose (canvas or the agent's own screen). */
   saveView?(view: 'canvas' | 'cli'): void
-  /** Remember the layout the person chose (stacked, or the CLI and the canvas side by side) and the CLI's share. */
-  saveLayout?(layout: 'stack' | 'side', split: number): void
   /** What the tab's card shows changed: an agent came or went, the view, the session's name. */
   changed?(): void
-}
-
-/** The CLI's share of the width side by side: never less than a fifth, never more than three fifths. */
-function clampSplit(f: number): number {
-  return Number.isFinite(f) ? Math.min(0.6, Math.max(0.2, f)) : 0.3
 }
 
 export class LoomView {
@@ -94,10 +87,6 @@ export class LoomView {
 
   mode: Mode = 'shell'
   raw: boolean
-  /** Side by side: the real CLI on the left, the canvas on the right (instead of canvas above, CLI's live area below). */
-  side: boolean
-  /** Side by side: the CLI's share of the tab's width, 0..1. */
-  split: number
   private frameReq = 0
   disposed = false
   origin = ''
@@ -124,8 +113,6 @@ export class LoomView {
     this.applyTheme(config)
     // The view the person last chose: the canvas unless they picked the agent's own screen.
     this.raw = config.agentView === 'cli'
-    this.side = config.agentLayout === 'side'
-    this.split = clampSplit(config.agentSplit ?? 0.3)
 
     this.host = new AgentHost(this, config.theme.cursor)
     this.stage = new Stage(this)
@@ -245,8 +232,6 @@ export class LoomView {
       } else if (b?.dataset['s'] === 'clear') this.clearScreen()
       else if (b?.dataset['s'] === 'raw') this.setRaw(true)
       else if ((e.target as HTMLElement).closest('[data-view="cli"]')) this.setRaw(true)
-      else if ((e.target as HTMLElement).closest('[data-view="side"]')) this.setLayout(true)
-      else if ((e.target as HTMLElement).closest('[data-view="canvas"]')) this.setLayout(false)
     })
     const ro = new ResizeObserver(() => this.schedule())
     ro.observe(this.panes)
@@ -375,8 +360,7 @@ export class LoomView {
           return
         }
         this.setRaw(false)
-      } else if (t.closest('[data-view="side"]')) this.setLayout(true)
-      else if (t.closest('[data-view="cli"]')) this.setRaw(true)
+      } else if (t.closest('[data-view="cli"]')) this.setRaw(true)
     })
 
     this.el.addEventListener('click', (e) => input.click(e))
@@ -441,12 +425,10 @@ export class LoomView {
     requestAnimationFrame(() => this.session.repaint())
   }
 
-  sizeCanvas(px: number, left = 0): void {
+  sizeCanvas(px: number): void {
     const h = `${Math.max(0, px).toFixed(1)}px`
-    const l = left > 0 ? `${left.toFixed(1)}px` : ''
-    if (this.el.style.height === h && this.el.style.left === l) return
+    if (this.el.style.height === h) return
     this.el.style.height = h
-    this.el.style.left = l
     for (const p of this.pinned) if (!p.snap) this.objects.settlePin(p)
     this.snapping.layoutSnaps(false)
     if (this.pinned.size) this.snapping.reflow()
@@ -652,59 +634,11 @@ export class LoomView {
     if (on === this.raw) return
     this.raw = on
     this.hooks.saveView?.(on ? 'cli' : 'canvas')
-    this.syncSwitch()
     // At once, not on the next frame: the switch only shows or hides the screen of the
     // one process both views share, and it should feel like it.
     this.host.layout()
     this.session.term.focus()
     this.hooks.changed?.()
-  }
-
-  /** Stacked (canvas above, the CLI's live area below) or side by side (CLI left, canvas right). */
-  setLayout(side: boolean): void {
-    const rawWas = this.raw
-    if (this.raw) {
-      this.raw = false
-      this.hooks.saveView?.('canvas')
-    }
-    if (side === this.side && !rawWas) return
-    const changed = side !== this.side
-    this.side = side
-    if (changed) this.hooks.saveLayout?.(side ? 'side' : 'stack', this.split)
-    this.syncSwitch()
-    this.host.layout()
-    this.host.hint()
-    this.session.term.focus()
-    this.hooks.changed?.()
-  }
-
-  /** Side by side: the CLI's share of the width (the seam dragged). `save` once the drag ends. */
-  setSplit(f: number, save: boolean): void {
-    this.split = clampSplit(f)
-    this.host.layout()
-    if (save) this.hooks.saveLayout?.(this.side ? 'side' : 'stack', this.split)
-  }
-
-  /** The layout came from elsewhere (another tab, Ctrl+K): follow it without saving again. */
-  applyLayout(side: boolean, split: number): void {
-    this.split = clampSplit(split)
-    if (side !== this.side) {
-      this.side = side
-      this.syncSwitch()
-      this.host.hint()
-    }
-    this.host.layout()
-  }
-
-  /** The switch's lit button: Canvas (stacked), Split (side by side) or CLI. */
-  syncSwitch(): void {
-    const on = this.raw ? 'cli' : this.side ? 'side' : 'canvas'
-    for (const host of [this.sign, this.rawPill])
-      for (const b of host.querySelectorAll<HTMLButtonElement>('button[data-view]')) {
-        const lit = b.dataset['view'] === on
-        b.classList.toggle('is-on', lit)
-        b.setAttribute('aria-pressed', String(lit))
-      }
   }
 
   /** An agent's canvas is showing (not the plain shell): its keys are the canvas's. */
@@ -831,7 +765,6 @@ export class LoomView {
     // transition (Basalt slides a slab inside it) on every repaint of the rail.
     if (!this.sign.firstChild) this.sign.innerHTML = viewSwitch(false)
     if (!this.rawPill.firstChild) this.rawPill.innerHTML = viewSwitch(true)
-    this.syncSwitch()
   }
 
   /** Claude Code is in this tab (split or full CLI): Ctrl+V with a picture is its Alt+V. */
