@@ -238,6 +238,12 @@ export class Settings {
           kind: 'toggle',
           hint: 'asks GitHub for the latest release at start and every 6 hours. Clicking the version still checks',
         },
+        {
+          path: 'updates.preview',
+          label: 'Preview builds',
+          kind: 'toggle',
+          hint: 'also offers test builds of features not released yet. A preview build follows them until you turn this off',
+        },
       ],
     },
   ]

@@ -27,6 +27,8 @@ import { loadConfig, watchConfig } from './config.js'
 const REPO = 'afetiu/ember-terminal'
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`
 const DOWNLOAD = `https://github.com/${REPO}/releases/latest/download`
+/** Every release, pre-releases (preview builds of open PRs) included, newest first. */
+const ALL = `https://api.github.com/repos/${REPO}/releases?per_page=30`
 const SETUP = 'Ember-Setup-win-x64.exe'
 const SITE = 'https://ember.deepanswerlabs.com'
 /**
@@ -40,15 +42,24 @@ const EVERY_MS = 60 * 60_000
 const RETRY_MS = 10 * 60_000
 const STALE_MS = 30 * 60_000
 
-/** 1.4.10 > 1.4.9: compared number by number, not as text. */
-function newer(a: string, b: string): boolean {
-  const pa = a.split('.').map((n) => parseInt(n, 10) || 0)
-  const pb = b.split('.').map((n) => parseInt(n, 10) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+/**
+ * 1.4.10 > 1.4.9: compared number by number, not as text. A preview (1.15.0-preview.7)
+ * comes before its release (1.15.0) and after the release before it; two previews of one
+ * version go by their build number.
+ */
+export function newer(a: string, b: string): boolean {
+  const [ca = '', pa = ''] = a.split('-', 2)
+  const [cb = '', pb = ''] = b.split('-', 2)
+  const na = ca.split('.').map((n) => parseInt(n, 10) || 0)
+  const nb = cb.split('.').map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(na.length, nb.length); i++) {
+    const d = (na[i] ?? 0) - (nb[i] ?? 0)
     if (d) return d > 0
   }
-  return false
+  if (!pa || !pb) return !pa && !!pb
+  const ra = parseInt(/(\d+)$/.exec(pa)?.[1] ?? '0', 10)
+  const rb = parseInt(/(\d+)$/.exec(pb)?.[1] ?? '0', 10)
+  return ra > rb
 }
 
 export class Updater {
@@ -76,6 +87,15 @@ export class Updater {
     return config.updates?.check !== false
   }
 
+  /** Whether pre-releases are offered: as set, or, unset, whether this build is one. */
+  private static preview(): boolean {
+    const set = loadConfig().updates?.preview
+    return set ?? app.getVersion().includes('-')
+  }
+
+  /** Where the chosen release's files are: latest, or a pre-release's own tag. */
+  private download = DOWNLOAD
+
   /** Start or stop the background look. Turning it on waits `delay` before the first one. */
   private setAuto(on: boolean, delay: number): void {
     if (on === this.auto) return
@@ -102,9 +122,20 @@ export class Updater {
     this.triedAt = Date.now()
     this.set({ phase: 'checking', error: '' })
     try {
-      const r = await fetch(LATEST, { headers: { 'user-agent': `ember/${app.getVersion()}`, accept: 'application/vnd.github+json' } })
-      if (!r.ok) throw new Error(`GitHub said ${r.status}`)
-      const tag = String(((await r.json()) as { tag_name?: string }).tag_name ?? '').replace(/^v/, '')
+      const headers = { 'user-agent': `ember/${app.getVersion()}`, accept: 'application/vnd.github+json' }
+      let tag = ''
+      if (Updater.preview()) {
+        const r = await fetch(ALL, { headers })
+        if (!r.ok) throw new Error(`GitHub said ${r.status}`)
+        const all = ((await r.json()) as Array<{ tag_name?: string; draft?: boolean }>).filter((x) => !x.draft && x.tag_name)
+        tag = all.map((x) => String(x.tag_name).replace(/^v/, '')).reduce((best, v) => (!best || newer(v, best) ? v : best), '')
+        this.download = tag ? `https://github.com/${REPO}/releases/download/v${tag}` : DOWNLOAD
+      } else {
+        const r = await fetch(LATEST, { headers })
+        if (!r.ok) throw new Error(`GitHub said ${r.status}`)
+        tag = String(((await r.json()) as { tag_name?: string }).tag_name ?? '').replace(/^v/, '')
+        this.download = DOWNLOAD
+      }
       this.set({ phase: 'idle', latest: tag || null, available: !!tag && newer(tag, this.state.current), checkedAt: Date.now() })
     } catch (err) {
       this.set({ phase: 'idle', checkedAt: Date.now(), error: err instanceof Error ? err.message : String(err) })
@@ -125,7 +156,7 @@ export class Updater {
     }
     try {
       this.set({ phase: 'downloading', error: '' })
-      const [exe, sums] = await Promise.all([fetch(`${DOWNLOAD}/${SETUP}`), fetch(`${DOWNLOAD}/SHA256SUMS.txt`)])
+      const [exe, sums] = await Promise.all([fetch(`${this.download}/${SETUP}`), fetch(`${this.download}/SHA256SUMS.txt`)])
       if (!exe.ok || !sums.ok) throw new Error(`the download failed (${exe.status}, ${sums.status})`)
       const bytes = Buffer.from(await exe.arrayBuffer())
       const line = (await sums.text()).split('\n').find((l) => l.includes(SETUP))
