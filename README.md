@@ -30,6 +30,10 @@ Free · MIT · no account · no telemetry · Windows 10/11 x64
   is always the way back, and `Ctrl+K` does the rest.
 - **Notes and a todo list, outside sessions.** A sticky note with `Ctrl+Shift+N`, a todo
   list in the sidebar. Every agent can read them, add to them and tick things off.
+- **Projects.** `ember project` turns a folder into a project: one Coordinator tab you
+  keep talking to, which hands work to threads, each its own agent tab on its own git
+  worktree and branch, listed under it with where it stands (working, blocked, ready for
+  review, done). The project's memory is a note. See [docs/specs/projects.md](docs/specs/projects.md).
 - **One memory for all your agents.** What one agent learns about you and your projects,
   the others know too. Shared instructions, shared skills.
 

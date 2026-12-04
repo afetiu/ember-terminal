@@ -124,6 +124,8 @@ export interface CardModel {
   folder?: string
   /** Why it wants you, in words: blocked on you (a question, a permission) or done (finished, ended). */
   need?: { kind: 'blocked' | 'done'; text: string } | null
+  /** A tab of a project: its coordinator, or one of the threads indented under it. */
+  role?: 'coordinator' | 'thread'
 }
 
 export interface SidebarHandlers {
@@ -390,6 +392,7 @@ export class Sidebar {
       const need = card.need ?? null
       const statusText = need ? need.text : parts.join(' · ')
       node.root.dataset['need'] = need?.kind ?? ''
+      node.root.dataset['role'] = card.role ?? ''
       node.root.title = card.activity.label
       // A resting session has nothing to add, so the whole line gets out of the way
       // rather than leaving a lone dot floating under the title.

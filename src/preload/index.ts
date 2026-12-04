@@ -8,6 +8,9 @@ import type {
   EmberBridge,
   EmberConfig,
   ProjectEntry,
+  EmberProject,
+  ProjectThread,
+  ThreadState,
   GitStatus,
   PanelAct,
   PanelPush,
@@ -147,6 +150,18 @@ const bridge: EmberBridge = {
   platform: {
     // A dropped File no longer carries .path; this is the supported way to get it.
     pathForFile: (file: File) => webUtils.getPathForFile(file),
+  },
+  projects: {
+    list: () => ipcRenderer.invoke('ember:proj:list') as Promise<EmberProject[]>,
+    get: (id) => ipcRenderer.invoke('ember:proj:get', id) as Promise<EmberProject | null>,
+    open: (folder) => ipcRenderer.invoke('ember:proj:open', folder) as Promise<EmberProject>,
+    attach: (tabId, projectId, threadId) => ipcRenderer.send('ember:proj:attach', tabId, projectId, threadId),
+    detach: (tabId) => ipcRenderer.send('ember:proj:detach', tabId),
+    createThread: (projectId, title, brief, agent) => ipcRenderer.invoke('ember:proj:thread', projectId, title, brief, agent) as Promise<ProjectThread>,
+    setState: (projectId, threadId, state: ThreadState) => ipcRenderer.invoke('ember:proj:state', projectId, threadId, state) as Promise<void>,
+    memoryNote: (projectId) => ipcRenderer.invoke('ember:proj:memory', projectId) as Promise<string>,
+    onDo: (cb) => on<{ reqId: string; op: string; tabId: string; projectId: string; args: Record<string, unknown> }>('ember:project:do', cb),
+    onChanged: (cb) => on<{ projectId: string; threadId?: string; reported?: boolean }>('ember:project:changed', cb),
   },
   cmd: {
     onRun: (cb) => on<{ reqId: string; words: string[]; tabId: string }>('ember:cmd', cb),
