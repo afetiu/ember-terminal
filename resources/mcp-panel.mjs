@@ -228,6 +228,110 @@ const BRAIN_TOOLS = [
   },
 ]
 
+/**
+ * Projects (src/main/projectHub.ts). A tab can be a project's coordinator — the one
+ * conversation the person always comes back to — or one of its threads. Which one it is,
+ * Ember says when this server starts (see `initialize`); a tab that is neither gets none
+ * of this.
+ */
+const COORDINATOR_INSTRUCTIONS = (project) => [
+  `\n\nYou are the coordinator of the Ember project "${project}". The person talks to you, and you keep this one `,
+  'conversation going for the life of the project; the work itself happens in threads. A thread is its own agent ',
+  'session in its own Ember tab, on its own git worktree and branch, which the person can open and steer.\n',
+  '- Anything bigger than a quick answer or a lookup: start_thread with a short title in the person\'s words and a ',
+  'brief that stands on its own (the goal, what you already know, what done looks like). One goal per thread. ',
+  'Then tell the person in one line, and carry on talking — do not wait for the thread.\n',
+  '- A follow-up on work a thread owns goes to that thread with message_thread, not into a new one.\n',
+  '- threads shows where every thread stands. When a thread reports in, a line arrives here as a message starting ',
+  '"[thread"; pass on what the person needs (a decision, a PR to review) in a sentence or two.\n',
+  '- Durable facts — decisions, conventions, the person\'s preferences for this project — go in project memory ',
+  'with remember_project, the moment you learn them. Read project_memory at the start of a conversation. Your ',
+  'own context will be summarized as it grows; what is in memory is not lost.\n',
+  '- Do not edit files or run long jobs here yourself; that is what threads are for.',
+].join('')
+
+const THREAD_INSTRUCTIONS = (project, thread) => [
+  `\n\nThis session is a thread of the Ember project "${project}": "${thread}". You were briefed by the project's `,
+  'coordinator; the person can also open this tab and steer you directly. You are on your own git worktree and ',
+  'branch, so commit freely here.\n',
+  '- Read project_memory before you start. Save anything every later thread should know with remember_project.\n',
+  '- Call report whenever where you stand changes: blocked (you need the person — say exactly what), review ',
+  '(there is something to look at, such as a PR — give the link) or done. The note is what the coordinator ',
+  'relays, so make it one or two plain sentences.',
+].join('')
+
+const PROJECT_MEMORY_TOOLS = [
+  {
+    name: 'project_memory',
+    description: "This project's memory: the decisions, conventions and preferences every thread should know. Read it before starting work.",
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'remember_project',
+    description: 'Add one durable fact to the project memory (a decision, a convention, a preference). One sentence; the person can see and edit it.',
+    inputSchema: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'] },
+  },
+]
+
+const COORDINATOR_TOOLS = [
+  {
+    name: 'start_thread',
+    description:
+      'Hand a piece of work to a new thread: a new Ember tab with its own agent session, worktree and branch. ' +
+      'title = 3-6 words in the person\'s words. brief = everything the thread needs, on its own. agent = which CLI runs it (default claude).',
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string' }, brief: { type: 'string' }, agent: { type: 'string', enum: ['claude', 'codex', 'gemini', 'opencode', 'copilot', 'qwen', 'cursor', 'amp', 'aider', 'crush'] } },
+      required: ['title', 'brief'],
+    },
+  },
+  {
+    name: 'threads',
+    description: "Every thread of this project and where it stands: working, blocked (on the person), review (something to look at) or done, with its last note.",
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'message_thread',
+    description: 'Send a thread a message, as if the person typed it in its tab: a follow-up, an answer, a change of plan. Opens the thread again if its tab was closed.',
+    inputSchema: { type: 'object', properties: { thread: { type: 'string', description: 'id or words of its title' }, text: { type: 'string' } }, required: ['thread', 'text'] },
+  },
+  {
+    name: 'read_thread',
+    description: 'What a thread has been doing lately: its recent messages and actions.',
+    inputSchema: { type: 'object', properties: { thread: { type: 'string' } }, required: ['thread'] },
+  },
+  {
+    name: 'close_thread',
+    description: 'Mark a thread done (when the person says so, or its PR merged).',
+    inputSchema: { type: 'object', properties: { thread: { type: 'string' } }, required: ['thread'] },
+  },
+]
+
+const THREAD_TOOLS = [
+  {
+    name: 'report',
+    description: 'Tell the coordinator where this thread stands. state: working, blocked, review or done. note: one or two sentences (what you need, or the PR link).',
+    inputSchema: {
+      type: 'object',
+      properties: { state: { type: 'string', enum: ['working', 'blocked', 'review', 'done'] }, note: { type: 'string' } },
+      required: ['state', 'note'],
+    },
+  },
+]
+
+/** What this tab is to a project, asked once when the CLI starts this server. */
+let ROLE = null
+
+async function loadRole() {
+  if (!BRIDGE || !TOKEN || !TAB) return
+  try {
+    const r = await post('/project/role', {})
+    if (r.role) ROLE = r
+  } catch {
+    /* an older Ember, or no project: this tab is a plain session */
+  }
+}
+
 const TOOLS = [
   {
     name: 'show_panel',
@@ -662,6 +766,26 @@ async function call(name, args) {
       const r = await post('/canvas/view', { name: String(args.name ?? ''), html: String(args.html ?? '') })
       return `Saved view "${r.name}". Use show_view with view "${r.name}" and data.`
     }
+    case 'project_memory': {
+      const r = await post('/project/memory', {})
+      return r.text?.trim() || 'The project memory is empty.'
+    }
+    case 'remember_project': {
+      await post('/project/remember', { fact: String(args.fact ?? '') })
+      return 'Saved to the project memory.'
+    }
+    case 'report': {
+      await post('/project/report', { state: String(args.state ?? ''), note: String(args.note ?? '') })
+      return 'Reported. The coordinator and the sidebar show it.'
+    }
+    case 'start_thread':
+    case 'threads':
+    case 'message_thread':
+    case 'read_thread':
+    case 'close_thread': {
+      const r = await post(`/project/${name}`, args ?? {})
+      return r.text || 'Done.'
+    }
     case 'recall':
     case 'remember':
     case 'forget':
@@ -760,6 +884,7 @@ async function handle(msg) {
   const { id, method, params } = msg
   switch (method) {
     case 'initialize':
+      await loadRole()
       return reply(id, {
         // Echoing the client's version keeps this working as the spec moves; nothing
         // here depends on any version-specific behaviour.
@@ -769,7 +894,9 @@ async function handle(msg) {
         // Carried here rather than pushed in with --append-system-prompt: the shim
         // would have to quote this through PowerShell, and a server describing itself
         // is the mechanism that already exists for it.
-        instructions: CANVAS ? CANVAS_INSTRUCTIONS : INSTRUCTIONS,
+        instructions:
+          (CANVAS ? CANVAS_INSTRUCTIONS : INSTRUCTIONS) +
+          (ROLE?.role === 'coordinator' ? COORDINATOR_INSTRUCTIONS(ROLE.project) : ROLE?.role === 'thread' ? THREAD_INSTRUCTIONS(ROLE.project, ROLE.thread) : ''),
       })
     case 'notifications/initialized':
       // Tell Ember which Claude session is running in this tab.
@@ -783,7 +910,15 @@ async function handle(msg) {
     case 'ping':
       return reply(id, {})
     case 'tools/list':
-      return reply(id, { tools: [...(CANVAS ? CANVAS_TOOLS : TOOLS), ...NOTES_TOOLS, ...BRAIN_TOOLS] })
+      return reply(id, {
+        tools: [
+          ...(CANVAS ? CANVAS_TOOLS : TOOLS),
+          ...NOTES_TOOLS,
+          ...BRAIN_TOOLS,
+          ...(ROLE ? PROJECT_MEMORY_TOOLS : []),
+          ...(ROLE?.role === 'coordinator' ? COORDINATOR_TOOLS : ROLE?.role === 'thread' ? THREAD_TOOLS : []),
+        ],
+      })
     case 'tools/call':
       try {
         const text = await call(params?.name, params?.arguments ?? {})
