@@ -9,6 +9,7 @@ import { BUILTIN_VIEWS } from './panelView.js'
 import { resourcePath } from './resources.js'
 import { bindSession, boundSession, rebindFromStatus, unbindSession } from './transcript.js'
 import { forget, recall, remember, skills } from './brain.js'
+import { readMemory, rememberFact, reportThread, roleOf } from './projectHub.js'
 import { registerMedia, requestAnnotate, screenOf, serveMedia } from './canvas.js'
 import { createNote, deleteNote, listNotes, NOTES_DIR, readNote, readTodo, saveNote, TODO_FILE, writeTodo } from './notes.js'
 import { CONFIG_DIR, loadConfig } from './config.js'
@@ -273,6 +274,22 @@ export function pushFromMain(body: Record<string, unknown>): { ok: boolean; id?:
  * running the command; its reply (over IPC, by request id) releases the response.
  */
 const cmdWaiters = new Map<string, (r: { result: string; error?: string }) => void>()
+
+/** Ask the renderer something and wait for its answer, by request id (see resolveCmd). */
+function askRenderer(channel: string, payload: Record<string, unknown>, ms = 60_000): Promise<{ result: string; error?: string }> {
+  return new Promise((done) => {
+    const reqId = randomUUID()
+    const timer = setTimeout(() => {
+      cmdWaiters.delete(reqId)
+      done({ result: '', error: 'Ember did not answer in time' })
+    }, ms)
+    cmdWaiters.set(reqId, (r) => {
+      clearTimeout(timer)
+      done(r)
+    })
+    broadcast(channel, { ...payload, reqId })
+  })
+}
 
 export function resolveCmd(reqId: string, r: { result: string; error?: string }): void {
   const done = cmdWaiters.get(reqId)
@@ -991,6 +1008,40 @@ function route(req: IncomingMessage, res: ServerResponse): void {
         mkdirSync(VIEWS_DIR, { recursive: true })
         writeFileSync(join(VIEWS_DIR, `${name}.html`), html, 'utf8')
         send(res, 200, JSON.stringify({ ok: true, name }))
+      })
+      .catch((err: Error) => send(res, 400, JSON.stringify({ error: err.message })))
+    return
+  }
+
+  // Projects (main/projectHub.ts). What a tab is, its memory and its reports are answered
+  // here; anything that opens, reads or types into a tab is the renderer's, which owns tabs,
+  // and is asked over the same request-id path as `ember <words>`.
+  if (req.method === 'POST' && url.pathname.startsWith('/project/')) {
+    void readJson(req)
+      .then(async (body) => {
+        const tabId = String(body['tabId'] ?? '')
+        const op = url.pathname.slice('/project/'.length)
+        const role = roleOf(tabId)
+        if (op === 'role') {
+          return send(res, 200, JSON.stringify({ ok: true, role: role ? (role.thread ? 'thread' : 'coordinator') : null, project: role?.project.name ?? '', thread: role?.thread?.title ?? '', folder: role?.project.folder ?? '' }))
+        }
+        if (!role) throw new Error('this tab is not part of an Ember project')
+        if (op === 'memory') return send(res, 200, JSON.stringify({ ok: true, text: readMemory(role.project) }))
+        if (op === 'remember') {
+          const fact = String(body['fact'] ?? '').trim()
+          if (!fact) throw new Error('fact is required')
+          rememberFact(role.project, fact, role.thread ? role.thread.title : 'coordinator')
+          return send(res, 200, JSON.stringify({ ok: true }))
+        }
+        if (op === 'report') {
+          const r = reportThread(tabId, String(body['state'] ?? ''), String(body['note'] ?? ''))
+          if (!r) throw new Error('only a thread reports')
+          broadcast('ember:project:changed', { projectId: r.project.id, threadId: r.thread.id, reported: true })
+          return send(res, 200, JSON.stringify({ ok: true }))
+        }
+        const r = await askRenderer('ember:project:do', { op, tabId, projectId: role.project.id, args: body })
+        if (r.error) throw new Error(r.error)
+        send(res, 200, JSON.stringify({ ok: true, text: r.result }))
       })
       .catch((err: Error) => send(res, 400, JSON.stringify({ error: err.message })))
     return

@@ -4061,3 +4061,34 @@ body.sidebar-mini .ember-places {
 body.sidebar-mini .ember-vitals {
   display: none !important;
 }
+
+/* ---------- projects ----------
+   A project is its cards, nothing else: the coordinator heads it and its threads hang
+   under it on a rail. The indent is padding, not margin, so the selection plate (which
+   takes the card's box) still lands on a thread exactly. */
+.ember-card[data-role='thread'] {
+  padding-left: 24px;
+  min-height: 52px;
+}
+
+.ember-card[data-role='thread']::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 0;
+  bottom: -6px;
+  width: 1px;
+  background: color-mix(in srgb, var(--c-accent) 30%, transparent);
+}
+
+.ember-card[data-role='coordinator'] .ember-card-title {
+  color: var(--c-accent-ink);
+}
+
+body.sidebar-mini .ember-card[data-role='thread'] {
+  padding-left: 0;
+}
+
+body.sidebar-mini .ember-card[data-role='thread']::before {
+  display: none;
+}
