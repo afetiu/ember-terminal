@@ -838,7 +838,7 @@ body.theme-basalt :is(.loom-sign, .loom-rawpill) {
 body.theme-basalt .loom-view-switch {
   position: relative;
   display: inline-grid;
-  grid-template-columns: 64px 52px 52px;
+  grid-template-columns: 64px 52px;
   padding: 3px;
   border-radius: 12px;
   background: var(--b-tray);
@@ -859,14 +859,9 @@ body.theme-basalt .loom-view-switch::before {
     width 180ms var(--b-spring);
   animation: basalt-slab-to-canvas 180ms var(--b-spring);
 }
-body.theme-basalt .loom-view-switch:has(button[data-view='side'].is-on)::before {
-  width: 52px;
-  transform: translateX(64px);
-  animation-name: none;
-}
 body.theme-basalt .loom-view-switch:has(button[data-view='cli'].is-on)::before {
   width: 52px;
-  transform: translateX(116px);
+  transform: translateX(64px);
   animation-name: basalt-slab-to-cli;
 }
 @keyframes basalt-slab-to-cli {
@@ -878,7 +873,7 @@ body.theme-basalt .loom-view-switch:has(button[data-view='cli'].is-on)::before {
 @keyframes basalt-slab-to-canvas {
   from {
     width: 52px;
-    transform: translateX(116px);
+    transform: translateX(64px);
   }
 }
 body.theme-basalt .loom-view-switch button {

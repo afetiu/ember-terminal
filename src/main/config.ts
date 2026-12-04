@@ -138,7 +138,7 @@ export const DEFAULT_CONFIG: EmberConfig = {
  * The chosen look over whatever else a file says: its palette, its terminal face at a
  * weight it has, no CRT overlay. A look is picked whole; its colours and faces are not
  * settings. Keys older configs carried (window opacity, backdrop, a second font, the
- * day/night pair) are dropped, so they do not linger in the file.
+ * day/night pair, 1.14's Split layout) are dropped, so they do not linger in the file.
  */
 function pin(c: EmberConfig): EmberConfig {
   const look = isLook(c.look) ? c.look : 'basalt'
@@ -148,8 +148,11 @@ function pin(c: EmberConfig): EmberConfig {
     theme: { ...THEMES[look] },
     font: { ...c.font, family: LOOK_INFO[look].mono, weight: 400 },
     effects: { ...c.effects, scanlines: 0, vignette: 0 },
-  } as EmberConfig & { appearance?: unknown }
+  } as EmberConfig & { appearance?: unknown; agentLayout?: unknown; agentSplit?: unknown }
   delete out.appearance
+  // 1.14's Split view is gone: a tab that was side by side opens as the stacked Canvas.
+  delete out.agentLayout
+  delete out.agentSplit
   const font = out.font as EmberConfig['font'] & { uiFamily?: unknown }
   delete font.uiFamily
   const win = { ...out.window } as EmberConfig['window'] & Record<string, unknown>
