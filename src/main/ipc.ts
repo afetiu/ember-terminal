@@ -5,6 +5,7 @@ import { activeGpu } from './gpu.js'
 import { CONFIG_DIR, DEFAULT_CONFIG, loadConfig, resolveHome, saveConfig, watchConfig } from './config.js'
 import { join } from 'node:path'
 import { listProjects } from './projects.js'
+import * as hub from './projectHub.js'
 import { createNote, deleteNote, installNotesCli, installSkills, listNotes, readNote, readTodo, readTodoArchive, saveNote, watchNotes, writeTodo, writeTodoArchive, NOTES_DIR } from './notes.js'
 import { gitStatus, killPort, listTasks } from './project.js'
 import { VitalsWatcher } from './vitals.js'
@@ -25,6 +26,7 @@ import type {
   SpawnResult,
   StoryRequest,
   SlackMessage,
+  ThreadState,
 } from '../shared/types.js'
 
 /** What a side question's run answers when the question is really work for the session. */
@@ -136,6 +138,17 @@ export function registerIpc(host: PtyHost): void {
   ipcMain.handle('ember:todo:state', async () => (await import('./todoCheck.js')).todoState())
   installSkills()
   const unwatchNotes = watchNotes((id) => broadcast('ember:notes:changed', { id }))
+  // Projects (main/projectHub.ts): the renderer owns the tabs, main owns what they are to a project.
+  ipcMain.handle('ember:proj:list', () => hub.listProjects())
+  ipcMain.handle('ember:proj:get', (_e, id: string) => hub.getProject(String(id)))
+  ipcMain.handle('ember:proj:open', (_e, folder: string) => hub.openProject(resolveHome(String(folder))))
+  ipcMain.on('ember:proj:attach', (_e, tabId: string, projectId: string, threadId: string | null) => hub.attachTab(String(tabId), String(projectId), threadId ? String(threadId) : null))
+  ipcMain.on('ember:proj:detach', (_e, tabId: string) => hub.detachTab(String(tabId)))
+  ipcMain.handle('ember:proj:thread', (_e, projectId: string, title: string, brief: string, agent: string) =>
+    hub.createThread(String(projectId), String(title), String(brief), String(agent) in AGENTS ? String(agent) : 'claude'),
+  )
+  ipcMain.handle('ember:proj:state', (_e, projectId: string, threadId: string, state: ThreadState) => hub.setThreadState(String(projectId), String(threadId), state))
+  ipcMain.handle('ember:proj:memory', (_e, projectId: string) => hub.memoryNoteId(String(projectId)))
   ipcMain.on('ember:cmd:reply', (_e, reqId: string, r: { result: string; error?: string }) => resolveCmd(reqId, r))
   ipcMain.handle('ember:todo:read', () => readTodo())
   ipcMain.handle('ember:todo:write', (_e, body: string) => writeTodo(body))

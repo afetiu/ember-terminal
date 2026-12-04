@@ -251,6 +251,49 @@ export interface ProjectEntry {
   git: boolean
 }
 
+/** Where a thread stands: running, waiting on the person, ready to review, finished. */
+export type ThreadState = 'working' | 'blocked' | 'review' | 'done'
+
+/** One piece of work a project's coordinator handed off (main/projectHub.ts). */
+export interface ProjectThread {
+  id: string
+  title: string
+  brief: string
+  /** The agent CLI running it (an AgentId). */
+  agent: string
+  /** Its worktree, or the project folder when it has none. */
+  folder: string
+  branch: string | null
+  /** What the thread last reported; a live tab's own activity is shown over it. */
+  state: ThreadState
+  /** Its last word: what it did, what it needs, where the PR is. */
+  note: string
+  /** The Claude session to resume when the tab is opened again. */
+  sessionId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** A folder worked on as a project: one coordinator, any number of threads. */
+export interface EmberProject {
+  id: string
+  name: string
+  folder: string
+  /** The note holding the project's memory (an id in the notes folder). */
+  memoryNote: string
+  coordinator: { sessionId: string | null }
+  threads: ProjectThread[]
+  createdAt: number
+  touchedAt: number
+}
+
+/** What a tab is to a project. `thread` null: it is the coordinator. */
+export interface ProjectRole {
+  project: EmberProject
+  thread: ProjectThread | null
+  tabId: string
+}
+
 /**
  * This machine's membership of the Ember account.
  *
@@ -317,7 +360,8 @@ export interface EmberConfig {
    * Look for a new release on GitHub at start and every 6 hours. On unless turned off.
    * Clicking the version in the sidebar checks either way.
    */
-  updates?: { check?: boolean }
+  /** preview: also offer pre-releases (test builds of open PRs). Unset: on for a preview build, off otherwise. */
+  updates?: { check?: boolean; preview?: boolean }
   /**
    * Features that need an API key of their own or reach into one person's
    * accounts. Off in a fresh install: Ember's
@@ -695,6 +739,20 @@ export interface EmberBridge {
   platform: {
     /** Where a dropped file lives on disk; '' for one that is not a file on disk. */
     pathForFile(file: File): string
+  }
+  /** Projects: a coordinator tab and its threads (main/projectHub.ts). */
+  projects: {
+    list(): Promise<EmberProject[]>
+    get(id: string): Promise<EmberProject | null>
+    open(folder: string): Promise<EmberProject>
+    attach(tabId: string, projectId: string, threadId: string | null): void
+    detach(tabId: string): void
+    createThread(projectId: string, title: string, brief: string, agent: string): Promise<ProjectThread>
+    setState(projectId: string, threadId: string, state: ThreadState): Promise<void>
+    memoryNote(projectId: string): Promise<string>
+    /** A coordinator's tool needs a tab opened, read or typed into; answer with cmd.reply. */
+    onDo(cb: (e: { reqId: string; op: string; tabId: string; projectId: string; args: Record<string, unknown> }) => void): () => void
+    onChanged(cb: (e: { projectId: string; threadId?: string; reported?: boolean }) => void): () => void
   }
   /** `ember <words>` from a shell, relayed by main; the renderer answers by request id. */
   cmd: {
