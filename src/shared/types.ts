@@ -360,7 +360,8 @@ export interface EmberConfig {
    * Look for a new release on GitHub at start and every 6 hours. On unless turned off.
    * Clicking the version in the sidebar checks either way.
    */
-  updates?: { check?: boolean }
+  /** preview: also offer pre-releases (test builds of open PRs). Unset: on for a preview build, off otherwise. */
+  updates?: { check?: boolean; preview?: boolean }
   /**
    * Features that need an API key of their own or reach into one person's
    * accounts. Off in a fresh install: Ember's
