@@ -157,7 +157,7 @@ try {
   check('4 questions, the first on show', s.pages.length === 4 && s.at === 0)
   check('Q1 options', eq(lower(s.pages[0].options), ['yes, both', 'docs-assistant only', 'wait']), JSON.stringify(s.pages[0].options))
   check('Q2 options', eq(lower(s.pages[1].options), ['one post per thread that the bot edits in place', 'emoji reactions only, with a post only at done', 'batched posts']), JSON.stringify(s.pages[1].options))
-  check('Q3 options', eq(lower(s.pages[2].options), ['20:00 to 08:00 europe/belgrade', 'no quiet hours']), JSON.stringify(s.pages[2].options))
+  check('Q3 options', eq(lower(s.pages[2].options), ['20:00 to 08:00 europe/paris', 'no quiet hours']), JSON.stringify(s.pages[2].options))
   check('Q4 options', eq(lower(s.pages[3].options), ['read-only', 'write only on the 3 repos it needs', 'no change']), JSON.stringify(s.pages[3].options))
   check("keys are the reply's letters", eq(s.pages.map((p) => p.keys.join('')), ['ABC', 'ABC', 'AB', 'ABC']))
   check('question text without its options', s.pages[3].text === 'For the GitHub App contents: write permission, which do you want?', s.pages[3].text)
