@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
 
 PackageIdentifier: DeepAnswerLabs.Ember
-PackageVersion: 1.2.0
+PackageVersion: 1.15.2
 PackageLocale: en-US
 Publisher: Deep Answer Labs
 PublisherUrl: https://deepanswerlabs.com
@@ -29,7 +29,7 @@ Tags:
 - powershell
 - terminal
 - terminal-emulator
-ReleaseNotesUrl: https://github.com/afetiu/ember-terminal/releases/tag/v1.2.0
+ReleaseNotesUrl: https://github.com/afetiu/ember-terminal/releases/tag/v1.15.2
 Documentations:
 - DocumentLabel: README
   DocumentUrl: https://github.com/afetiu/ember-terminal#readme
